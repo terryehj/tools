@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>URL Encode / Decode 工具</title>
+<style>
+  :root{--bg:#0b1220;--panel:#071021;--muted:#9fb1c8;--accent:#60a5fa}
+  html,body{height:100%;margin:0;font-family:Inter,Segoe UI,Roboto,system-ui,Arial;background:linear-gradient(180deg,#041021,#071428);color:#e6eef8}
+  .wrap{max-width:1000px;margin:28px auto;padding:18px;border-radius:10px;box-shadow:0 6px 30px rgba(2,6,23,.6);background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));}
+  h1{margin:0 0 12px;font-size:20px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  textarea{width:100%;height:320px;resize:vertical;padding:12px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:var(--panel);color:#e6eef8;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5}
+  .controls{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+  button{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px 12px;border-radius:8px;color:#dbeafe;cursor:pointer}
+  button.primary{background:linear-gradient(90deg,var(--accent),#3b82f6);border:none}
+  label{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:8px}
+  .small{font-size:13px;color:var(--muted)}
+  .footer{display:flex;justify-content:space-between;align-items:center;margin-top:12px;color:var(--muted);font-size:13px}
+  .row{display:flex;gap:8px;align-items:center}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>URL Encode / Decode</h1>
+    <div class="controls">
+      <button id="encodeBtn" class="primary">Encode</button>
+      <button id="decodeBtn">Decode</button>
+      <button id="swapBtn">Swap ⇄</button>
+      <button id="copyOutBtn">Copy Output</button>
+      <button id="downloadBtn">Download</button>
+      <label style="margin-left:8px">Mode:
+        <select id="modeSelect">
+          <option value="component">encodeURIComponent (推荐)</option>
+          <option value="form">application/x-www-form-urlencoded（空格 → +）</option>
+          <option value="legacy">escape / unescape（兼容）</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="grid">
+      <div>
+        <div class="small">输入（要编码或解码的文本）</div>
+        <textarea id="input" placeholder="在此输入或粘贴文本或 URL 片段">https://example.com/search?q=测试 123&lang=zh_CN</textarea>
+      </div>
+      <div>
+        <div class="small">输出（结果）</div>
+        <textarea id="output" readonly placeholder="结果会显示在这里"></textarea>
+      </div>
+    </div>
+
+    <div class="footer">
+      <div class="small">提示：推荐使用 <code>encodeURIComponent</code>（默认）。选择“form”可以得到表单编码（空格会被转换为“+”），选择“legacy”会使用旧的 <code>escape</code>。</div>
+      <div class="small">状态：<span id="status">就绪</span></div>
+    </div>
+  </div>
+
+<script>
+const inputEl = document.getElementById('input');
+const outputEl = document.getElementById('output');
+const encodeBtn = document.getElementById('encodeBtn');
+const decodeBtn = document.getElementById('decodeBtn');
+const copyOutBtn = document.getElementById('copyOutBtn');
+const downloadBtn = document.getElementById('downloadBtn');
+const swapBtn = document.getElementById('swapBtn');
+const modeSelect = document.getElementById('modeSelect');
+const statusEl = document.getElementById('status');
+
+function setStatus(text){ statusEl.textContent = text; }
+
+function formEncode(str){
+  // application/x-www-form-urlencoded: encodeURIComponent then replace %20 with +
+  return encodeURIComponent(str).replace(/%20/g, '+');
+}
+function formDecode(str){
+  return decodeURIComponent(str.replace(/\+/g, ' '));
+}
+
+function legacyEncode(str){
+  try { return escape(str); } catch(e) { return 'Error: ' + e.message; }
+}
+function legacyDecode(str){
+  try { return unescape(str); } catch(e) { return 'Error: ' + e.message; }
+}
+
+function doEncode(){
+  const raw = inputEl.value;
+  if (raw === undefined) return;
+  const mode = modeSelect.value;
+  try{
+    let out;
+    if (mode === 'component') out = encodeURIComponent(raw);
+    else if (mode === 'form') out = formEncode(raw);
+    else out = legacyEncode(raw);
+    outputEl.value = out;
+    setStatus('编码成功');
+  }catch(e){ outputEl.value = ''; setStatus('编码失败: ' + e.message); }
+}
+
+function doDecode(){
+  const raw = inputEl.value;
+  if (raw === undefined) return;
+  const mode = modeSelect.value;
+  try{
+    let out;
+    if (mode === 'component') out = decodeURIComponent(raw);
+    else if (mode === 'form') out = formDecode(raw);
+    else out = legacyDecode(raw);
+    outputEl.value = out;
+    setStatus('解码成功');
+  }catch(e){ outputEl.value = ''; setStatus('解码失败: ' + e.message); }
+}
+
+encodeBtn.addEventListener('click', doEncode);
+decodeBtn.addEventListener('click', doDecode);
+
+copyOutBtn.addEventListener('click', async () => {
+  const text = outputEl.value;
+  if (!text){ setStatus('无输出可复制'); return; }
+  try{ await navigator.clipboard.writeText(text); setStatus('已复制输出'); }catch(e){ setStatus('复制失败'); }
+});
+
+downloadBtn.addEventListener('click', () => {
+  const text = outputEl.value || '';
+  const blob = new Blob([text], {type: 'text/plain;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'url_encoded.txt'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  setStatus('已准备下载');
+});
+
+swapBtn.addEventListener('click', () => {
+  const a = inputEl.value;
+  inputEl.value = outputEl.value;
+  outputEl.value = a;
+  setStatus('已交换输入与输出');
+});
+
+// keyboard shortcuts
+inputEl.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'e') { e.preventDefault(); doEncode(); }
+  if ((e.ctrlKey || e.metaKey) && e.key === 'd') { e.preventDefault(); doDecode(); }
+});
+
+// support paste from clipboard into input via Ctrl+V (default)
+
+// auto-detect: if input looks like percent-encoding, show Decode suggestion
+inputEl.addEventListener('input', () => {
+  const v = inputEl.value;
+  if (/%(?:[0-9A-Fa-f]{2})/.test(v) || /\+/.test(v)){
+    setStatus('检测到可能的编码 — 可点击 Decode');
+  } else {
+    setStatus('就绪');
+  }
+});
+
+// init
+setStatus('就绪');
+</script>
+</body>
+</html>

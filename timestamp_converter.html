@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>时间戳 ⇄ 日期时间 转换器（实时）</title>
+<style>
+  :root{--bg:#0b1220;--panel:#071021;--muted:#9fb1c8;--accent:#60a5fa}
+  html,body{height:100%;margin:0;font-family:Inter,Segoe UI,Roboto,system-ui,Arial;background:linear-gradient(180deg,#041021,#071428);color:#e6eef8}
+  .wrap{max-width:980px;margin:28px auto;padding:18px;border-radius:10px;box-shadow:0 6px 30px rgba(2,6,23,.6);background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));}
+  h1{margin:0 0 10px;font-size:20px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .card{background:var(--panel);padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,0.03)}
+  label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+  input[type=text], input[type=number], input[type=datetime-local], select{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:#e6eef8;font-size:14px}
+  .row{display:flex;gap:8px;align-items:center}
+  button{padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:#dbeafe;cursor:pointer}
+  button.primary{background:linear-gradient(90deg,var(--accent),#3b82f6);border:none}
+  .small{font-size:13px;color:var(--muted)}
+  pre{background:rgba(255,255,255,0.01);padding:10px;border-radius:6px;overflow:auto}
+  .footer{display:flex;justify-content:space-between;align-items:center;margin-top:12px;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>时间戳 ⇄ 年月日时分秒 转换器（实时显示当前时间）</h1>
+    <div class="grid">
+      <div class="card">
+        <label>当前时间（本地）</label>
+        <div class="small" id="nowLocal">--</div>
+        <label style="margin-top:10px">当前时间（UTC）</label>
+        <div class="small" id="nowUtc">--</div>
+        <label style="margin-top:10px">当前时间戳</label>
+        <div class="row" style="gap:12px">
+          <div style="flex:1">
+            <input type="text" id="nowTs" readonly />
+          </div>
+          <div style="width:120px">
+            <select id="nowUnit">
+              <option value="s" selected>秒 (s)</option>
+              <option value="ms">毫秒 (ms)</option>
+            </select>
+          </div>
+          <button id="copyNowBtn">复制当前</button>
+        </div>
+        <div class="small" style="margin-top:8px;color:var(--muted)">实时更新，每 1 秒刷新显示。</div>
+      </div>
+
+      <div class="card">
+        <label>转换选项</label>
+        <div class="row">
+          <label style="display:inline-flex;align-items:center;gap:8px"><input type="checkbox" id="useUtc" /> 使用 UTC</label>
+          <label style="display:inline-flex;align-items:center;gap:8px;margin-left:12px"><input type="checkbox" id="tsIsSeconds" checked /> 时间戳为秒（否则为毫秒）</label>
+        </div>
+
+        <hr style="margin:12px 0;border:none;border-top:1px solid rgba(255,255,255,0.03)" />
+
+        <label>时间戳（输入）</label>
+        <input type="text" id="tsInput" placeholder="例如：1699785600 或 1699785600000" />
+        <div class="row" style="margin-top:8px">
+          <button id="tsToDtBtn" class="primary">→ 转为日期时间</button>
+          <button id="copyTsBtn">复制</button>
+        </div>
+
+        <label style="margin-top:12px">日期时间（输入/选择）</label>
+        <input type="datetime-local" id="dtInput" />
+        <div class="row" style="margin-top:8px">
+          <button id="dtToTsBtn" class="primary">→ 转为时间戳</button>
+          <button id="copyDtBtn">复制</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <label>转换结果</label>
+        <pre id="result" style="min-height:140px">等待操作...</pre>
+      </div>
+
+      <div class="card">
+        <label>工具</label>
+        <div class="row">
+          <button id="nowToInputsBtn">把当前时间填入输入</button>
+          <button id="downloadBtn">下载 JSON 结果</button>
+          <button id="clearBtn">清空</button>
+        </div>
+        <div style="height:12px"></div>
+        <div class="small">说明：默认单位为秒，可切换为毫秒。可选择使用本地时区或 UTC。</div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <div class="small">提示：你可以在“时间戳”框输入整数（秒或毫秒），或在日期选择器选取具体时间后点击转换。</div>
+      <div class="small">状态：<span id="status">就绪</span></div>
+    </div>
+  </div>
+
+<script>
+const nowLocalEl = document.getElementById('nowLocal');
+const nowUtcEl = document.getElementById('nowUtc');
+const nowTsEl = document.getElementById('nowTs');
+const nowUnitEl = document.getElementById('nowUnit');
+const copyNowBtn = document.getElementById('copyNowBtn');
+const tsInput = document.getElementById('tsInput');
+const dtInput = document.getElementById('dtInput');
+const tsToDtBtn = document.getElementById('tsToDtBtn');
+const dtToTsBtn = document.getElementById('dtToTsBtn');
+const resultEl = document.getElementById('result');
+const statusEl = document.getElementById('status');
+const useUtcEl = document.getElementById('useUtc');
+const tsIsSecondsEl = document.getElementById('tsIsSeconds');
+const copyTsBtn = document.getElementById('copyTsBtn');
+const copyDtBtn = document.getElementById('copyDtBtn');
+const nowToInputsBtn = document.getElementById('nowToInputsBtn');
+const downloadBtn = document.getElementById('downloadBtn');
+const clearBtn = document.getElementById('clearBtn');
+
+function pad(n){return String(n).padStart(2,'0');}
+function getWeekday(d, useUtc=false){
+  const days = ['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];
+  return days[useUtc ? d.getUTCDay() : d.getDay()];
+}
+function formatDate(d, useUtc=false){
+  if (!(d instanceof Date) || isNaN(d)) return '无效日期';
+  if (useUtc){
+    const Y = d.getUTCFullYear();
+    const M = pad(d.getUTCMonth()+1);
+    const D = pad(d.getUTCDate());
+    const h = pad(d.getUTCHours());
+    const m = pad(d.getUTCMinutes());
+    const s = pad(d.getUTCSeconds());
+    return `${Y}-${M}-${D} ${h}:${m}:${s} ${getWeekday(d,true)} UTC`;
+  } else {
+    const Y = d.getFullYear();
+    const M = pad(d.getMonth()+1);
+    const D = pad(d.getDate());
+    const h = pad(d.getHours());
+    const m = pad(d.getMinutes());
+    const s = pad(d.getSeconds());
+    return `${Y}-${M}-${D} ${h}:${m}:${s} ${getWeekday(d)}`;
+  }
+}
+
+function updateNow() {
+  const now = new Date();
+  nowLocalEl.textContent = formatDate(now, false);
+  nowUtcEl.textContent = formatDate(now, true);
+  const unit = nowUnitEl.value; // ms or s
+  nowTsEl.value = unit === 'ms' ? String(Date.now()) : String(Math.floor(Date.now()/1000));
+}
+setInterval(updateNow, 1000);
+updateNow();
+
+function showStatus(text){ statusEl.textContent = text; }
+
+function parseTimestampInput(raw){
+  if (!raw) return null;
+  raw = String(raw).trim().replace(/[,\s]/g, '');
+  if (!/^[-+]?\d+$/.test(raw)) return null;
+  return BigInt(raw);
+}
+
+function tsToDate() {
+  const raw = tsInput.value.trim();
+  const n = parseTimestampInput(raw);
+  if (n === null){ resultEl.textContent = '无效时间戳'; showStatus('输入无效'); return; }
+  const isSeconds = tsIsSecondsEl.checked;
+  const ms = isSeconds ? Number(n) * 1000 : Number(n);
+  const d = new Date(ms);
+  resultEl.textContent = JSON.stringify({
+    timestamp_input: raw,
+    timestamp_ms: Number(ms),
+    as_seconds: Math.floor(ms/1000),
+    date_local: formatDate(d, false),
+    date_utc: formatDate(d, true)
+  }, null, 2);
+  const localISO = new Date(ms - (new Date(ms).getTimezoneOffset()*60000)).toISOString().slice(0,16);
+  dtInput.value = localISO;
+  showStatus('转换完成');
+}
+
+function dateToTs() {
+  const val = dtInput.value;
+  if (!val){ showStatus('请选择或输入日期时间'); resultEl.textContent = '无日期输入'; return; }
+  const [datePart, timePart] = val.split('T');
+  const [y,m,d] = datePart.split('-').map(Number);
+  const [h,mm] = timePart.split(':').map(Number);
+  const useUtc = useUtcEl.checked;
+  const ms = useUtc ? Date.UTC(y, m-1, d, h, mm, 0, 0) : new Date(y, m-1, d, h, mm, 0, 0).getTime();
+  const asSeconds = Math.floor(ms/1000);
+  resultEl.textContent = JSON.stringify({
+    datetime_input: val,
+    as_local: formatDate(new Date(ms), false),
+    as_utc: formatDate(new Date(ms), true),
+    timestamp_ms: ms,
+    timestamp_s: asSeconds
+  }, null, 2);
+  showStatus('转换完成');
+}
+
+tsToDtBtn.addEventListener('click', tsToDate);
+dtToTsBtn.addEventListener('click', dateToTs);
+
+copyTsBtn.addEventListener('click', async () => {
+  const text = tsInput.value.trim();
+  if (!text){ showStatus('时间戳为空'); return; }
+  try{ await navigator.clipboard.writeText(text); showStatus('已复制时间戳'); }catch(e){ showStatus('复制失败'); }
+});
+copyDtBtn.addEventListener('click', async () => {
+  const text = dtInput.value; if (!text){ showStatus('日期为空'); return; }
+  try{ await navigator.clipboard.writeText(text); showStatus('已复制日期时间'); }catch(e){ showStatus('复制失败'); }
+});
+
+copyNowBtn.addEventListener('click', async () => {
+  const text = nowTsEl.value.trim();
+  if (!text){ showStatus('无当前时间戳'); return; }
+  try{ await navigator.clipboard.writeText(text); showStatus('已复制当前时间戳'); }catch(e){ showStatus('复制失败'); }
+});
+
+nowToInputsBtn.addEventListener('click', () => {
+  const nowMs = Date.now();
+  tsInput.value = nowUnitEl.value === 'ms' ? String(nowMs) : String(Math.floor(nowMs/1000));
+  const localISO = new Date(nowMs - (new Date(nowMs).getTimezoneOffset()*60000)).toISOString().slice(0,16);
+  dtInput.value = localISO;
+  showStatus('已填入当前时间');
+});
+
+downloadBtn.addEventListener('click', () => {
+  const text = resultEl.textContent || '{}';
+  const blob = new Blob([text], {type: 'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'time_convert_result.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  showStatus('已准备下载');
+});
+
+clearBtn.addEventListener('click', () => { tsInput.value=''; dtInput.value=''; resultEl.textContent='等待操作...'; showStatus('已清空'); });
+
+nowUnitEl.addEventListener('change', updateNow);
+tsInput.addEventListener('keydown', (e)=>{ if (e.key==='Enter') tsToDate(); });
+dtInput.addEventListener('keydown', (e)=>{ if (e.key==='Enter') dateToTs(); });
+</script>
+</body>
+</html>

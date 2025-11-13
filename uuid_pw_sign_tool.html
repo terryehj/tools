@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>UUID / Password / Sign 工具</title>
+<style>
+  :root{--bg:#0b1220;--panel:#071021;--muted:#9fb1c8;--accent:#60a5fa}
+  html,body{height:100%;margin:0;font-family:Inter,Segoe UI,Roboto,system-ui,Arial;background:linear-gradient(180deg,#041021,#071428);color:#e6eef8}
+  .wrap{max-width:1100px;margin:20px auto;padding:18px;border-radius:10px;box-shadow:0 6px 30px rgba(2,6,23,.6);background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));}
+  h1{margin:0 0 8px;font-size:20px}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .card{background:var(--panel);padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,0.03)}
+  label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+  input[type=text], input[type=number], textarea, select{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:#e6eef8;font-size:14px}
+  .row{display:flex;gap:8px;align-items:center}
+  button{padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:#dbeafe;cursor:pointer}
+  button.primary{background:linear-gradient(90deg,var(--accent),#3b82f6);border:none}
+  .small{font-size:13px;color:var(--muted)}
+  pre{background:rgba(255,255,255,0.01);padding:10px;border-radius:6px;overflow:auto}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>UUID / 密码 / 字符串签名 工具</h1>
+    <div class="cols">
+      <div class="card">
+        <h3>1. 随机生成 UUID v4</h3>
+        <label>选项</label>
+        <div class="row">
+          <label style="display:flex;align-items:center;gap:8px"><input id="uuidNoDash" type="checkbox"/> 去除短横（-）</label>
+          <label style="display:flex;align-items:center;gap:8px;margin-left:12px"><input id="uuidUpper" type="checkbox"/> 大写输出</label>
+        </div>
+        <div style="height:8px"></div>
+        <div class="row">
+          <button id="genUuidBtn" class="primary">生成 UUID</button>
+          <button id="copyUuidBtn">复制</button>
+        </div>
+        <div style="height:8px"></div>
+        <input id="uuidOut" type="text" readonly placeholder="UUID 会显示在这里" />
+      </div>
+
+      <div class="card">
+        <h3>2. 随机生成密码</h3>
+        <label>长度</label>
+        <input id="pwLen" type="number" min="4" max="128" value="16" />
+        <label style="margin-top:8px">字符选项</label>
+        <div class="row">
+          <label style="display:flex;align-items:center;gap:8px"><input id="incLower" type="checkbox" checked /> 小写</label>
+          <label style="display:flex;align-items:center;gap:8px;margin-left:6px"><input id="incUpper" type="checkbox" checked /> 大写</label>
+          <label style="display:flex;align-items:center;gap:8px;margin-left:6px"><input id="incDigits" type="checkbox" checked /> 数字</label>
+          <label style="display:flex;align-items:center;gap:8px;margin-left:6px"><input id="incSymbols" type="checkbox" /> 符号</label>
+        </div>
+        <div style="height:8px"></div>
+        <div class="row">
+          <button id="genPwBtn" class="primary">生成 密码</button>
+          <button id="copyPwBtn">复制</button>
+        </div>
+        <div style="height:8px"></div>
+        <input id="pwOut" type="text" readonly placeholder="密码会显示在这里" />
+      </div>
+
+      <div class="card" style="grid-column:1/3">
+        <h3>3. 字符串签名（哈希）</h3>
+        <label>原始字符串（要签名的内容）</label>
+        <textarea id="signInput" rows="3" placeholder="在此输入要签名的字符串"></textarea>
+        <label style="margin-top:6px">算法 & 选项</label>
+        <div class="row">
+          <select id="hashAlg">
+            <option value="MD5">MD5</option>
+            <option value="SHA-1">SHA-1</option>
+            <option value="SHA-256" selected>SHA-256</option>
+            <option value="SHA-512">SHA-512</option>
+          </select>
+          <label style="display:flex;align-items:center;gap:8px;margin-left:8px"><input id="asHmac" type="checkbox" /> HMAC</label>
+          <input id="hmacKey" type="text" placeholder="HMAC 密钥（选填，仅当 HMAC 选中时使用）" style="flex:1;margin-left:8px" />
+        </div>
+        <div style="height:8px"></div>
+        <div class="row">
+          <select id="outFormat">
+            <option value="hex">hex（小写）</option>
+            <option value="HEX">HEX（大写）</option>
+            <option value="base64">base64</option>
+          </select>
+          <button id="signBtn" class="primary" style="margin-left:8px">计算签名</button>
+          <button id="copySignBtn">复制</button>
+        </div>
+        <div style="height:8px"></div>
+        <label>结果</label>
+        <input id="signOut" type="text" readonly placeholder="签名结果" />
+        <div style="height:8px"></div>
+        <div class="small">说明：MD5 使用内置实现；SHA 系列使用 SubtleCrypto（Web Crypto）。HMAC 支持同样的哈希算法（MD5 以 JS 实现形式支持 HMAC）。</div>
+      </div>
+    </div>
+  </div>
+
+<script>
+// UUID v4
+function uuidv4(removeDash=false, upper=false){
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  // per RFC4122
+  bytes[6] = (bytes[6] & 0x0f) | 0x40; // version 4
+  bytes[8] = (bytes[8] & 0x3f) | 0x80; // variant
+  const hex = Array.from(bytes).map(b=>b.toString(16).padStart(2,'0')).join('');
+  let uuid = hex.slice(0,8)+'-'+hex.slice(8,12)+'-'+hex.slice(12,16)+'-'+hex.slice(16,20)+'-'+hex.slice(20);
+  if (removeDash) uuid = uuid.replace(/-/g,'');
+  if (upper) uuid = uuid.toUpperCase();
+  return uuid;
+}
+
+document.getElementById('genUuidBtn').addEventListener('click', ()=>{
+  const remove = document.getElementById('uuidNoDash').checked;
+  const upper = document.getElementById('uuidUpper').checked;
+  const u = uuidv4(remove, upper);
+  document.getElementById('uuidOut').value = u;
+});
+document.getElementById('copyUuidBtn').addEventListener('click', async ()=>{
+  const v = document.getElementById('uuidOut').value;
+  if(!v){ setStatus('UUID 为空'); return; }
+  try{ await navigator.clipboard.writeText(v); setStatus('复制成功'); }catch(e){ setStatus('复制失败'); }
+});
+
+// Password generator
+function randomChoice(arr){ const i = crypto.getRandomValues(new Uint32Array(1))[0] % arr.length; return arr[i]; }
+function genPassword(len, opts){
+  const lower = 'abcdefghijklmnopqrstuvwxyz';
+  const upper = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const digits = '0123456789';
+  const symbols = '!@#$%^&*()-_=+[]{};:,.<>/?~`';
+  let pool = '';
+  if (opts.lower) pool += lower;
+  if (opts.upper) pool += upper;
+  if (opts.digits) pool += digits;
+  if (opts.symbols) pool += symbols;
+  if (!pool) return '';
+  // ensure at least one of each selected type
+  let result = [];
+  const guarantee = [];
+  if (opts.lower) guarantee.push(lower);
+  if (opts.upper) guarantee.push(upper);
+  if (opts.digits) guarantee.push(digits);
+  if (opts.symbols) guarantee.push(symbols);
+  for (let g of guarantee){ result.push(g[crypto.getRandomValues(new Uint32Array(1))[0] % g.length]); }
+  // fill rest
+  while (result.length < len){ result.push(pool[crypto.getRandomValues(new Uint32Array(1))[0] % pool.length]); }
+  // shuffle
+  for (let i = result.length -1; i>0; i--){ const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i+1); [result[i], result[j]] = [result[j], result[i]]; }
+  return result.join('');
+}
+
+document.getElementById('genPwBtn').addEventListener('click', ()=>{
+  const len = Math.max(4, Math.min(128, Number(document.getElementById('pwLen').value) || 16));
+  const opts = {
+    lower: document.getElementById('incLower').checked,
+    upper: document.getElementById('incUpper').checked,
+    digits: document.getElementById('incDigits').checked,
+    symbols: document.getElementById('incSymbols').checked
+  };
+  const pw = genPassword(len, opts);
+  document.getElementById('pwOut').value = pw;
+});
+
+document.getElementById('copyPwBtn').addEventListener('click', async ()=>{
+  const v = document.getElementById('pwOut').value;
+  if(!v){ setStatus('密码为空'); return; }
+  try{ await navigator.clipboard.writeText(v); setStatus('复制成功'); }catch(e){ setStatus('复制失败'); }
+});
+
+// Hash / Sign
+// MD5 implementation (minimal)
+function md5(bytesInput) {
+  // bytesInput: Uint8Array
+  function leftRotate(x,c){ return (x<<c) | (x>>> (32-c)); }
+  function toWords(bytes){ const words = []; for (let i=0;i<64;i+=4){ words.push((bytes[i]) | (bytes[i+1]<<8) | (bytes[i+2]<<16) | (bytes[i+3]<<24)); } return words; }
+  // convert to bytes
+  let msg = bytesInput;
+  const origLenBits = msg.length * 8;
+  // append 0x80
+  const with1 = new Uint8Array(msg.length + 1);
+  with1.set(msg); with1[msg.length]=0x80;
+  let paddedLen = with1.length;
+  while (paddedLen % 64 !== 56) paddedLen++;
+  const padded = new Uint8Array(paddedLen + 8);
+  padded.set(with1);
+  // append length little-endian
+  for (let i=0;i<8;i++){ padded[paddedLen + i] = (origLenBits >>> (8*i)) & 0xff; }
+  // initial vars
+  let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+  const k = new Array(64).fill(0).map((_,i)=> Math.floor(Math.abs(Math.sin(i+1)) * 2**32) >>> 0);
+  const s = [7,12,17,22,5,9,14,20,4,11,16,23,6,10,15,21];
+  for (let i=0;i<padded.length;i+=64){
+    const chunk = padded.slice(i,i+64);
+    const M = [];
+    for (let j=0;j<64;j+=4) M.push(chunk[j] | (chunk[j+1]<<8) | (chunk[j+2]<<16) | (chunk[j+3]<<24));
+    let A=a0,B=b0,C=c0,D=d0;
+    for (let j=0;j<64;j++){
+      let F, g;
+      if (j<16){ F = (B & C) | ((~B) & D); g = j; }
+      else if (j<32){ F = (D & B) | ((~D) & C); g = (5*j +1) %16; }
+      else if (j<48){ F = B ^ C ^ D; g = (3*j +5) %16; }
+      else { F = C ^ (B | (~D)); g = (7*j) %16; }
+      const tmp = D;
+      D = C; C = B;
+      const rotate = (j<16) ? s[j%4] : (j<32) ? s[4 + (j%4)] : (j<48) ? s[8 + (j%4)] : s[12 + (j%4)];
+      const sum = (A + F + k[j] + (M[g]>>>0)) >>> 0;
+      B = (B + leftRotate(sum, rotate)) >>> 0;
+      A = tmp;
+    }
+    a0 = (a0 + A) >>> 0; b0 = (b0 + B) >>> 0; c0 = (c0 + C) >>> 0; d0 = (d0 + D) >>> 0;
+  }
+  function toHexLE(x){ return ('00000000'+(x>>>0).toString(16)).slice(-8).match(/../g).reverse().join(''); }
+  return toHexLE(a0)+toHexLE(b0)+toHexLE(c0)+toHexLE(d0);
+}
+
+function strToUint8(s){ return new TextEncoder().encode(s); }
+async function digestWebCrypto(alg, dataUint8){ const hash = await crypto.subtle.digest(alg, dataUint8); return new Uint8Array(hash); }
+async function hmacWebCrypto(alg, keyStr, dataUint8){ const keyUsages = ['sign']; const keyAlgo = { name: 'HMAC', hash: { name: alg } }; const keyData = strToUint8(keyStr); const cryptoKey = await crypto.subtle.importKey('raw', keyData, keyAlgo, false, keyUsages); const sig = await crypto.subtle.sign('HMAC', cryptoKey, dataUint8); return new Uint8Array(sig); }
+
+function bytesToHex(bytes){ return Array.from(bytes).map(b=>b.toString(16).padStart(2,'0')).join(''); }
+function hexToBytes(hex){ const arr = new Uint8Array(hex.length/2); for (let i=0;i<hex.length;i+=2) arr[i/2]=parseInt(hex.substr(i,2),16); return arr; }
+
+function formatOutputBytes(bytes, outFmt){
+  if (outFmt === 'hex') return bytesToHex(bytes).toLowerCase();
+  if (outFmt === 'HEX') return bytesToHex(bytes).toUpperCase();
+  if (outFmt === 'base64'){
+    let binary = '';
+    for (let i=0;i<bytes.length;i++) binary += String.fromCharCode(bytes[i]);
+    return btoa(binary);
+  }
+  return '';
+}
+
+function formatOutputHexString(hexStr, outFmt){
+  if (outFmt === 'hex') return hexStr.toLowerCase();
+  if (outFmt === 'HEX') return hexStr.toUpperCase();
+  if (outFmt === 'base64') return formatOutputBytes(hexToBytes(hexStr), 'base64');
+  return '';
+}
+
+async function computeHash(alg, inputStr, asHmac=false, hmacKey='', outFmt='hex'){
+  const data = strToUint8(inputStr);
+  if (alg === 'MD5'){
+    if (asHmac){
+      // HMAC-MD5 simple implementation using block size 64
+      const blockSize = 64;
+      let key = strToUint8(hmacKey);
+      if (key.length > blockSize){ key = hexToBytes(md5(key)); }
+      if (key.length < blockSize){ const tmp = new Uint8Array(blockSize); tmp.set(key); key = tmp; }
+      const o_key_pad = new Uint8Array(blockSize), i_key_pad = new Uint8Array(blockSize);
+      for (let i=0;i<blockSize;i++){ o_key_pad[i] = 0x5c ^ key[i]; i_key_pad[i] = 0x36 ^ key[i]; }
+      const inner = new Uint8Array(i_key_pad.length + data.length); inner.set(i_key_pad); inner.set(data, i_key_pad.length);
+      const innerHashHex = md5(inner);
+      const innerHashBytes = hexToBytes(innerHashHex);
+      const outer = new Uint8Array(o_key_pad.length + innerHashBytes.length); outer.set(o_key_pad); outer.set(innerHashBytes, o_key_pad.length);
+      const finalHex = md5(outer);
+      return formatOutputHexString(finalHex, outFmt);
+    } else {
+      const hex = md5(data);
+      return formatOutputHexString(hex, outFmt);
+    }
+  }
+  const algMap = { 'SHA-1':'SHA-1', 'SHA-256':'SHA-256', 'SHA-512':'SHA-512' };
+  if (asHmac){
+    const sigBytes = await hmacWebCrypto(algMap[alg], hmacKey, data);
+    return formatOutputBytes(sigBytes, outFmt);
+  } else {
+    const bytes = await digestWebCrypto(algMap[alg], data);
+    return formatOutputBytes(bytes, outFmt);
+  }
+}
+
+function setStatus(msg){ document.getElementById('status') && (document.getElementById('status').textContent = msg); }
+
+document.getElementById('signBtn').addEventListener('click', async ()=>{
+  const alg = document.getElementById('hashAlg').value;
+  const asHmac = document.getElementById('asHmac').checked;
+  const key = document.getElementById('hmacKey').value || '';
+  const outFmt = document.getElementById('outFormat').value;
+  const input = document.getElementById('signInput').value || '';
+  try{
+    setStatus('计算中...');
+    const res = await computeHash(alg, input, asHmac, key, outFmt);
+    document.getElementById('signOut').value = res;
+    setStatus('完成');
+  }catch(e){ console.error(e); setStatus('出错: '+e.message); }
+});
+
+document.getElementById('copySignBtn').addEventListener('click', async ()=>{
+  const v = document.getElementById('signOut').value;
+  if(!v){ setStatus('输出为空'); return; }
+  try{ await navigator.clipboard.writeText(v); setStatus('已复制'); }catch(e){ setStatus('复制失败'); }
+});
+
+// initialization status
+setStatus('就绪');
+</script>
+</body>
+</html>
